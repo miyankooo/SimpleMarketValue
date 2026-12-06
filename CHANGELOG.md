@@ -1,5 +1,18 @@
 # Changelog
 
+## [2.11.0](https://github.com/miyankooo/SimpleMarketValue/compare/v2.10.0...v2.11.0) (2026-12-06)
+
+
+### Features
+
+* an Auction House settings page picks what the lists measure against and turns each column, glow and button on or off, and a Getting Started page and two-line help explain every setting ([3b170bb](https://github.com/miyankooo/SimpleMarketValue/commit/3b170bb258c82186f36a9e09e8416207e8e24a83))
+* lists and deals measure against TSM's market value of your faction's Auction House, and tooltips add TSM's 60-day historical, region sale figures and the addon's own Simple Market Value ([7319224](https://github.com/miyankooo/SimpleMarketValue/commit/7319224a189f968ba9ec716abf0ba8dd5e18f7e4))
+
+
+### Bug Fixes
+
+* price times and scan prices are kept per faction's Auction House, as Auctionator keeps its prices, instead of in one table both factions shared ([1013e78](https://github.com/miyankooo/SimpleMarketValue/commit/1013e780947515747c2138e69651ee2fe3acc9c9))
+
 ## [2.10.0](https://github.com/miyankooo/SimpleMarketValue/compare/v2.9.0...v2.10.0) (2026-12-06)
 
 
