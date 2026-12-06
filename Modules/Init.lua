@@ -17,6 +17,12 @@ AP.Defaults = {
     otherDealPct = 20,
     otherSaleRatePct = 80,
     otherIgnoreSaleRate = false,
+    -- Each row the addon adds to item tooltips, all shown by default
+    tooltipAverage = true,
+    tooltipAverageTrend = true,
+    tooltipSaleAverage = true,
+    tooltipSaleTrend = true,
+    tooltipSaleRate = true,
 }
 
 -- Up to 2.6.0 a deal's thresholds and sale rates were kept per commodity and item, beside one Deal Threshold for the

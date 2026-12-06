@@ -5,7 +5,8 @@ local _, AP = ...
 -- Auctionator: the 14-day average of the daily prices, and Auctionator's last minimum buyout against it.
 -- TSM, from the TSM desktop app: the region sale average, the same minimum buyout against it, and the region sale rate.
 -- Both percentages, Now vs ..., start from Auctionator's latest minimum buyout, the price its Auction line shows, and
--- each label names the figure it measures against. Each row shows only with its figure. Prices are for one item
+-- each label names the figure it measures against. Each row shows only with its figure and while its box on the
+-- Tooltip settings page is ticked, and a heading only over a row that shows. Prices are for one item
 
 -- Only the two player-facing tooltips get the block
 local PLAYER_TOOLTIPS = { [GameTooltip] = true, [ItemRefTooltip] = true }
@@ -55,10 +56,17 @@ end
 -- Rows sit one grid step in from their sub-heading, through the helpers' own leftOffset (SharedTooltipTemplates.lua)
 local ROW_INDENT = 8
 
--- A figure under its sub-heading; nothing without a figure
-local function addRow(tooltip, label, text)
-    if text then
-        GameTooltip_AddColoredDoubleLine(tooltip, label, text, HIGHLIGHT_FONT_COLOR, HIGHLIGHT_FONT_COLOR, false, ROW_INDENT)
+-- A source's rows, each a label, its setting key and its text, or nil where it has no figure. The ticked rows with a
+-- figure go under the source's heading; the heading goes in only over at least one of them
+local function addSection(tooltip, title, dataAge, rows)
+    local db, shown = AP.DB(), {}
+    for _, row in ipairs(rows) do
+        if row[3] and db[row[2]] then shown[#shown + 1] = row end
+    end
+    if #shown == 0 then return end
+    addHeading(tooltip, title, dataAge)
+    for _, row in ipairs(shown) do
+        GameTooltip_AddColoredDoubleLine(tooltip, row[1], row[3], HIGHLIGHT_FONT_COLOR, HIGHLIGHT_FONT_COLOR, false, ROW_INDENT)
     end
 end
 
@@ -70,16 +78,18 @@ local function addBlock(tooltip, itemLink)
 
     local mode = AP.Trend.Mode()
     if average then
-        addHeading(tooltip, "Auctionator", auctionatorAge(priceKey or averageKey))
-        addRow(tooltip, "14-Day Average", money(average))
-        addRow(tooltip, "Now vs Average", AP.Trend.Colorize(AP.Trend.Percent(lastPrice, average), mode, days, itemLink))
+        addSection(tooltip, "Auctionator", auctionatorAge(priceKey or averageKey), {
+            { "14-Day Average", "tooltipAverage", money(average) },
+            { "Now vs Average", "tooltipAverageTrend", AP.Trend.Colorize(AP.Trend.Percent(lastPrice, average), mode, days, itemLink) },
+        })
     end
     if saleAverage or saleRate then
         local built = AP.TSM.BuiltTime()
-        addHeading(tooltip, "TSM", built and AP.Age(built))
-        addRow(tooltip, "Sale Average", money(saleAverage))
-        addRow(tooltip, "Now vs Sale Avg", AP.Trend.Colorize(AP.Trend.Percent(lastPrice, saleAverage), mode, nil, itemLink))
-        addRow(tooltip, "Sale Rate", share(saleRate))
+        addSection(tooltip, "TSM", built and AP.Age(built), {
+            { "Sale Average", "tooltipSaleAverage", money(saleAverage) },
+            { "Now vs Sale Avg", "tooltipSaleTrend", AP.Trend.Colorize(AP.Trend.Percent(lastPrice, saleAverage), mode, nil, itemLink) },
+            { "Sale Rate", "tooltipSaleRate", share(saleRate) },
+        })
     end
 
     -- Resize so the added lines render inside the tooltip frame

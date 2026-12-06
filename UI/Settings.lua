@@ -1,6 +1,6 @@
 local _, AP = ...
 
--- The addon's page in Blizzard's Settings window, under Options > AddOns
+-- The addon's pages in Blizzard's Settings window, under Options > AddOns: the main page and its Tooltip page
 
 local function plusPercent(value) return ("+%d%%"):format(value) end
 local function minusPercent(value) return ("-%d%%"):format(value) end
@@ -36,18 +36,44 @@ local INTRO = "Shows every auction price as a percentage above or below its mark
     .. "settings below, red a poor one, yellow one in between and gray one with under 3 days of scans. With the TSM "
     .. "desktop app, TSM's region sale average is the market value wherever it has one."
 
+-- The Tooltip page, under the main one in the addon list, since the main page already fills the canvas: a checkbox per
+-- row the addon adds to item tooltips, headed by the source each row's tooltip heading names. A row marked tsm greys
+-- out without the TSM app's data, where the tooltip never shows it
+local TOOLTIP_SECTIONS = {
+    { "Auctionator", {
+        { "tooltipAverage", "14-Day Average", "Shows the 14-day average of Auctionator's daily prices in item tooltips.", checkbox = true },
+        { "tooltipAverageTrend", "Now vs Average", "Shows how far Auctionator's last price sits above or below the 14-day average.", checkbox = true },
+    } },
+    { "TSM", {
+        { "tooltipSaleAverage", "Sale Average", "Shows what the item sold for across your region, from the TSM desktop app. TradeSkillMaster's own tooltip can show the same figure.", checkbox = true, tsm = true },
+        { "tooltipSaleTrend", "Now vs Sale Avg", "Shows how far Auctionator's last price sits above or below TSM's sale average.", checkbox = true, tsm = true },
+        { "tooltipSaleRate", "Sale Rate", "Shows how often the item sells across your region, from the TSM desktop app. TradeSkillMaster's own tooltip can show the same figure.", checkbox = true, tsm = true },
+    } },
+}
+
+local TOOLTIP_INTRO = "Choose the lines " .. AP.title .. " adds to item tooltips, under Auctionator's own lines. Hiding a "
+    .. "line changes only the tooltip. Prices in the auction lists keep their colours, and deals and items worth selling "
+    .. "still glow."
+
+-- The pages in the Settings window's addon list, the main page first and its subpages under it. The main page takes
+-- the toc Title, a subpage its own name, as Blizzard titles a page by its category's name (Blizzard_SettingsPanel.lua:880)
+local PAGES = {
+    { intro = INTRO, sections = SECTIONS },
+    { name = "Tooltip", intro = TOOLTIP_INTRO, sections = TOOLTIP_SECTIONS },
+}
+
 -- The addon's page in Blizzard's Settings window, as its own canvas, copying the settings list's look
 -- (Blizzard_SettingsList.xml:14-30, Blizzard_SettingControls.xml, Blizzard_SettingControls.lua). Never a settings
 -- list: a pick in a list dropdown runs addon code in Blizzard's pooled controls and taints its settings until /reload.
 local ROW_HEIGHT, ROW_SPACING, LABEL_X, INTRO_Y, INTRO_GAP = 26, 9, 37, -64, 16
 local categoryID
 
-local function BuildPanel(introText, restoreDefaults)
+local function BuildPanel(titleText, introText, restoreDefaults)
     local panel = CreateFrame("Frame")
     local title = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlightHuge")
     title:SetJustifyH("LEFT")
     title:SetPoint("TOPLEFT", 7, -22)
-    title:SetText(AP.title)
+    title:SetText(titleText)
     local divider = panel:CreateTexture(nil, "ARTWORK")
     divider:SetAtlas("Options_HorizontalDivider", true)
     divider:SetPoint("TOP", 0, -50)
@@ -94,12 +120,6 @@ local function AddSectionHeader(panel, above, title)
     text:SetPoint("TOPLEFT", 7, -16)
     text:SetText(title)
     return header
-end
-
-local function RegisterPanel(panel)
-    local category = Settings.RegisterCanvasLayoutCategory(panel, AP.title)
-    Settings.RegisterAddOnCategory(category)
-    categoryID = category:GetID()
 end
 
 -- Opening in combat waits for combat to end, since the settings panel's open path has restrictions.
@@ -216,29 +236,43 @@ local function addCheckbox(panel, above, def)
     return row, checkbox
 end
 
-local function restoreDefaults()
+-- A page's Defaults button restores the settings on that page only
+local function restoreDefaults(keys)
     local db = AP.DB()
-    for key, value in pairs(AP.Defaults) do
-        db[key] = value
-        controls[key]:SetValue(value)
+    for _, key in ipairs(keys) do
+        db[key] = AP.Defaults[key]
+        controls[key]:SetValue(AP.Defaults[key])
     end
     refreshRateRows()
     AP.SettingsChanged()
     AP.BagGlow.Repaint()
 end
 
+-- One canvas per page. Subpages register on the main page's category before the category joins the addon list, as
+-- Blizzard's own example does (Blizzard_ImplementationReadme.lua:87-97)
 EventUtil.ContinueOnPlayerLogin(function()
-    local panel = BuildPanel(INTRO, restoreDefaults)
-    local above = panel.intro
-    for _, section in ipairs(SECTIONS) do
-        local title, rows = unpack(section)
-        above = AddSectionHeader(panel, above, title)
-        for _, def in ipairs(rows) do
-            above = (def.checkbox and addCheckbox or addSlider)(panel, above, def)
+    local category
+    for _, page in ipairs(PAGES) do
+        local keys = {}
+        local panel = BuildPanel(page.name or AP.title, page.intro, function() restoreDefaults(keys) end)
+        local above = panel.intro
+        for _, section in ipairs(page.sections) do
+            local title, rows = unpack(section)
+            above = AddSectionHeader(panel, above, title)
+            for _, def in ipairs(rows) do
+                above = (def.checkbox and addCheckbox or addSlider)(panel, above, def)
+                keys[#keys + 1] = def[1]
+            end
+        end
+        if category then
+            Settings.RegisterCanvasLayoutSubcategory(category, panel, page.name)
+        else
+            category = Settings.RegisterCanvasLayoutCategory(panel, AP.title)
+            categoryID = category:GetID()
         end
     end
     refreshRateRows()
-    RegisterPanel(panel)
+    Settings.RegisterAddOnCategory(category)
 end)
 
 -- One long command and the short alias /smv. The bare command opens the settings; help and intro are the shared words, and any other word prints the hint.
