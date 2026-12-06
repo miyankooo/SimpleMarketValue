@@ -33,9 +33,9 @@ local WEAK = { __mode = "k" }
 local texts, glows = setmetatable({}, WEAK), setmetatable({}, WEAK)
 local paintedData, paintedRevision, anchoredTo = setmetatable({}, WEAK), setmetatable({}, WEAK), setmetatable({}, WEAK)
 
--- The settings revision and Highlight Deals of the pass under way, read once per frame instead of once per row; a row
--- repaints when the revision changes, as the glows follow the thresholds and the checkbox
-local passRevision, passOn
+-- The settings revision, Highlight Deals and Show in Blizzard's Lists of the pass under way, read once per frame instead
+-- of once per row; a row repaints when the revision changes, as the glows follow the thresholds and the checkboxes
+local passRevision, passOn, passColumn
 
 local function listFrame(list)
     local frame = AuctionHouseFrame
@@ -119,7 +119,8 @@ local function paintRow(row, list)
         itemRef = AP.Trend.RefFor(rowData)
         value, pct, trusted = AP.Trend.Relative(rowData[list.price], itemRef, list.buy and AP.Trend.UP_RED or AP.Trend.UP_GREEN)
     end
-    text:SetText(value or "")
+    -- Hidden, the column shows nothing, while the deal glow below still follows the percentage
+    text:SetText(passColumn and value or "")
 
     if passOn and list.buy and rowData and AP.Trend.IsDeal(pct, trusted, itemRef) then
         dealGlowFor(row):Show()
@@ -134,13 +135,14 @@ for _, list in ipairs(LISTS) do
 end
 
 local function paint()
-    passRevision, passOn = AP.settingsRevision, AP.HighlightDeals.IsOn()
+    passRevision, passOn, passColumn = AP.settingsRevision, AP.HighlightDeals.IsOn(), AP.DB().columnBlizzard
     for _, list in ipairs(LISTS) do
         local frame = listFrame(list)
         if frame and frame:IsVisible() and frame.ScrollBox then
             list.sample = nil
             frame.ScrollBox:ForEachFrame(list.paint)
             if list.header and list.sample then placeHeader(list, frame, list.sample) end
+            if list.headerText then list.headerText:SetShown(passColumn) end
         end
     end
 end

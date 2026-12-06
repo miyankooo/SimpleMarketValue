@@ -99,7 +99,7 @@ local function kindRule(kind, items, below, rates)
     local db = AP.DB()
     local rule = ("%s at least %d%% below %s"):format(items, db[kind.deal], below)
     if rates and not db[kind.ignore] then
-        rule = rule .. (" that TSM sees sell at least %d%% of the time"):format(db[kind.rate])
+        rule = rule .. (" that TSM sees sell at least %d%% of the time in the region"):format(db[kind.rate])
     end
     return rule
 end
@@ -107,15 +107,33 @@ end
 local function fillTooltip(tooltip)
     GameTooltip_SetTitle(tooltip, LABEL)
     local rates = AP.TSM.HasSaleRates()
-    local average = rates and "TSM's sale average" or "Auctionator's 14-day average"
+    local average = AP.Trend.ReferenceName()
     GameTooltip_AddNormalLine(tooltip, "Ticked, deals glow green in every buy list: "
         .. kindRule(AP.Trend.GEAR, "gear", average, rates) .. ", and "
         .. kindRule(AP.Trend.OTHER, "all other items", "it", rates)
         .. ". The number counts the deals in these results. Type /smv to change what counts as a deal.")
 end
 
--- On the Export Results row after Full Scan, with its parent, so it hides whenever a buy screen
--- covers the results; true once the checkbox and every listing are in place
+-- After Full Scan on the Export Results row, or in its place while Full Scan Button is unticked
+local function placeCheckbox()
+    local scanButton = AP.FullScanButton.Button()
+    checkbox:ClearAllPoints()
+    if AP.DB().fullScanButton then
+        checkbox:SetPoint("LEFT", scanButton, "RIGHT", GAP, 0)
+    else
+        checkbox:SetPoint("LEFT", scanButton, "LEFT", 0, 0)
+    end
+end
+
+-- The same switch shows as Highlight Deals on the settings page, so the checkbox follows a change there
+AP.OnSettingsChanged(function()
+    if not checkbox then return end
+    checkbox:SetChecked(AP.HighlightDeals.IsOn())
+    placeCheckbox()
+end)
+
+-- On the Export Results row with Full Scan's parent, so it hides whenever a buy screen covers the results; true once
+-- the checkbox and every listing are in place
 function AP.HighlightDeals.Ensure()
     local listingsReady = attachListings()
     if checkbox then return listingsReady end
@@ -123,7 +141,7 @@ function AP.HighlightDeals.Ensure()
     if not scanButton then return false end
 
     checkbox = AP.CreateCheckbox(scanButton:GetParent(), LABEL)
-    checkbox:SetPoint("LEFT", scanButton, "RIGHT", GAP, 0)
+    placeCheckbox()
     checkbox:SetChecked(AP.HighlightDeals.IsOn())
     AP.AttachTooltip(checkbox, fillTooltip)
     -- The template plays no sound, so the click plays the checkbox sounds Blizzard's options use

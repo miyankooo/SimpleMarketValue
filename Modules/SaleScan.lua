@@ -161,6 +161,14 @@ local function updateEnabled()
     if scanButton then scanButton:SetEnabled(not hasSaleItem()) end
 end
 
+-- Sale Scan Button on the settings page shows or hides it; hidden, a scan under way stops
+AP.OnSettingsChanged(function()
+    if not scanButton then return end
+    local shown = AP.DB().saleScanButton
+    if not shown then stop() end
+    scanButton:SetShown(shown)
+end)
+
 -- Under the prices inset, at its right edge, on the row of the price mini-tabs
 function AP.SaleScan.Ensure()
     if scanButton then return true end
@@ -187,6 +195,7 @@ function AP.SaleScan.Ensure()
     hooksecurefunc(saleItem, "Update", updateEnabled)
 
     scanButton = button
+    button:SetShown(AP.DB().saleScanButton)
     updateEnabled()
     return true
 end

@@ -23,11 +23,14 @@ local lastPercent = 0
 -- The scan's label from its start until its result has shown, nil while idle, so a button made mid-scan shows it too
 local scanLabel
 
--- When each realm's last full scan finished, as time()
-local function lastScans()
-    local db = AP.DB()
+-- When this realm's last full scan finished, as time(), nil without one; with a time, notes it. Kept per realm,
+-- like Auctionator's own database
+local function lastScan(finished)
+    local db, realm = AP.DB(), AP.Bridge.Realm()
+    if not realm then return nil end
     if type(db.lastFullScan) ~= "table" then db.lastFullScan = {} end
-    return db.lastFullScan
+    if finished then db.lastFullScan[realm] = finished end
+    return db.lastFullScan[realm]
 end
 
 -- A wait in whole minutes, rounded up, as Auctionator's own message counts them
@@ -104,7 +107,7 @@ AP.Bridge.Listen(scanEvents, function(_, eventName, progress)
         showProgress(math.min(99, math.floor((progress or 0) * 100)))
         return
     elseif step == "ScanComplete" then
-        lastScans()[AP.Bridge.Realm()] = time()
+        lastScan(time())
         showResult(100, GREEN_FONT_COLOR)
     else
         showResult(lastPercent, RED_FONT_COLOR)
@@ -112,8 +115,11 @@ AP.Bridge.Listen(scanEvents, function(_, eventName, progress)
     refresh()
 end)
 
--- Full Scan Reads Every Listing decides whether the button waits
-AP.OnSettingsChanged(refresh)
+-- Full Scan Reads Every Listing decides whether the button waits, and Full Scan Button whether it shows
+AP.OnSettingsChanged(function()
+    if scanButton then scanButton:SetShown(AP.DB().fullScanButton) end
+    refresh()
+end)
 
 -- Blizzard's yellow glowing callout, the one the Auction House uses for its undercut tip
 -- (Blizzard_AuctionHouseUI/Shared/Blizzard_AuctionHouseSellFrame.lua:507), as an own HelpTipTemplate frame on the
@@ -177,7 +183,7 @@ function AP.FullScanButton.Ensure()
         GameTooltip_AddNormalLine(tooltip, AP.DB().scanEveryListing
             and "Reads every listing on the Auction House through Auctionator's full scan, so every price and average is current. The Auction House allows one every 15 minutes."
             or "Reads the lowest price of every item on the Auction House through Auctionator's full scan, so every price and average is current.")
-        local last = lastScans()[AP.Bridge.Realm()]
+        local last = lastScan()
         GameTooltip_AddNormalLine(tooltip, last and ("Last full scan: %s ago."):format(AP.Age(last))
             or "No full scan on this realm yet.")
         local wait = AP.Bridge.FullScanWait()
@@ -203,6 +209,7 @@ function AP.FullScanButton.Ensure()
     button:HookScript("OnHide", stopWaiting)
 
     scanButton = button
+    button:SetShown(AP.DB().fullScanButton)
     refresh()
     return true
 end

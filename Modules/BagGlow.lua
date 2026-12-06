@@ -2,8 +2,10 @@ local _, AP = ...
 
 AP.BagGlow = {}
 
--- Glow once the last known price sits the sell threshold or more above a market value with enough data behind it
+-- Glow once the last known price sits the sell threshold or more above a market value with enough data behind it,
+-- while Glow Items Worth Selling is ticked
 local function favorable(itemLink)
+    if not AP.DB().bagGlow then return false end
     local _, pct, trusted = AP.Trend.Relative(AP.Bridge.AuctionPrice(itemLink), itemLink)
     return trusted and pct >= AP.DB().sellThresholdPct
 end

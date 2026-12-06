@@ -120,6 +120,43 @@ local function decorateEach(priceField, mode)
     return decorate
 end
 
+-- ===== Show in Auctionator =====
+-- Auctionator hides any column through its own right-click menu on the headers, saving a hide state per list under
+-- the header's text (CustomiseColumns, Source/Components/ResultsListing/Mixins/ResultsListing.lua). Show in
+-- Auctionator writes the column's state into every list's table when the setting changes, and lays out the lists
+-- already built, as that menu does, so the menu can still hide it in one list afterwards
+local COLUMN_LISTS = {
+    { mixin = AuctionatorShoppingTabDataProviderMixin, holder = "AuctionatorShoppingFrame", listing = "ResultsListing" },
+    { mixin = AuctionatorSearchDataProviderMixin, holder = "AuctionatorSellingFrame", listing = "CurrentPricesListing" },
+    { mixin = AuctionatorBuyItemDataProviderMixin, holder = "AuctionatorBuyItemFrame", listing = "ResultsListing" },
+    { mixin = AuctionatorBuyCommodityDataProviderMixin, holder = "AuctionatorBuyCommodityFrame", listing = "ResultsListing" },
+}
+
+local function applyColumnSetting(shown)
+    for _, list in ipairs(COLUMN_LISTS) do
+        -- Each provider's method reads only Auctionator's config, so it answers without an instance
+        local ok, states = pcall(list.mixin.GetColumnHideStates, nil)
+        if ok and type(states) == "table" then
+            states[AP.Trend.HEADER] = not shown
+            local holder = _G[list.holder]
+            local listing = holder and holder[list.listing]
+            if listing and listing.isInitialized then
+                listing:UpdateDimensionsForHiding()
+                listing:ApplyHiding()
+            end
+        end
+    end
+end
+
+-- The value applied, read at login, so only a change of the setting writes the lists' states
+local columnShown
+EventUtil.ContinueOnPlayerLogin(function() columnShown = AP.DB().columnAuctionator end)
+AP.OnSettingsChanged(function()
+    local shown = AP.DB().columnAuctionator
+    if columnShown ~= nil and shown ~= columnShown then applyColumnSetting(shown) end
+    columnShown = shown
+end)
+
 -- Shopping results: a buyer's view, cheaper than average is good
 wrapLayout(AuctionatorShoppingTabDataProviderMixin)
 wrapSort(AuctionatorShoppingTabDataProviderMixin)
