@@ -14,13 +14,13 @@ end
 
 -- Auctionator is a toc dependency, so the client only runs this with it, and everything works on its scans alone.
 -- Without the TSM desktop app's data the line ends with what the app would add, as an extra, never a need
-local TSM_HINT = "Optional: the TSM desktop app adds TSM's region sale average and sale rate to the tooltip."
+local TSM_HINT = "Optional: the TSM desktop app adds TSM's market value for your Auction House and its sale rate to the tooltip."
 
 function AP.PrintWelcome()
     local line = "Shows how every auction price compares to its market value, in tooltips and auction lists. Open the "
         .. SurfaceLink(SETTINGS) .. " or type /smv to set when items to sell and deals glow green. Click Full Scan "
         .. "on Auctionator's Shopping tab first, so prices exist."
-    if not AP.TSM.HasSaleRates() then line = line .. " " .. TSM_HINT end
+    if not (AP.TSM.HasMarketValues() or AP.TSM.HasSaleRates()) then line = line .. " " .. TSM_HINT end
     AP.Print(line)
 end
 

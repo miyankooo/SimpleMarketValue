@@ -1,8 +1,8 @@
 local _, AP = ...
 
 -- The relative value: a price against the item's market value. That is the 14-day average of its daily prices, from
--- Auctionator's own history and, while Full Scan Reads Every Listing is ticked, the addon's scan prices (AP.ScanPrices); for
--- players who run the TSM app too, TSM's region sale average wherever TSM has one
+-- Auctionator's own history or, while Full Scan Reads Every Listing is ticked, the addon's scan prices (AP.ScanPrices); for
+-- players who run the TSM app too, TSM's Market Value of their own Auction House wherever TSM has one
 AP.Trend = {}
 
 -- ===== The 14-day average =====
@@ -15,32 +15,34 @@ local DAY_WEIGHTS = { [0] = 132, 125, 100, 75, 45, 34, 33, 38, 28, 21, 15, 10, 7
 AP.Trend.MIN_DAYS = 3
 
 -- The average price for one price-database key, the weighted mean of its daily prices inside the window, and the
--- days it rests on; nil without any. A day's price is Auctionator's lowest buyout of that day, what its default scan
--- reads. While Full Scan Reads Every Listing is ticked, a day where a scan saw every listing takes that scan price instead, and
--- the other days keep the lowest buyout, so every item Auctionator has priced keeps an average, Auctionator being the
--- one required source. A day without either is left out, its weight with it, so the days that have a price share the
--- whole weight and no price is made up, as TSM skips them
+-- days it rests on; nil without any. One kind of price per average:
+-- - While Full Scan Reads Every Listing is ticked and the item has scan prices, TSM's price of each scan that saw
+--   every listing (AP.ScanPrices), on those days alone, as TSM averages only the days it scanned. Only from MIN_DAYS
+--   such days, so a new item does not rest on one or two scans.
+-- - Otherwise Auctionator's lowest buyout of each day, what its default scan reads, so every item Auctionator has
+--   priced keeps an average, Auctionator being the one required source.
+-- A day without a price is left out, its weight with it, so the days that have one share the whole weight and no price
+-- is made up, as TSM skips them
 local function averageFor(dbKey)
-    local history = AP.DB().scanEveryListing and AP.ScanPrices.History(dbKey)
     local today = AP.ScanPrices.Today()
     local total, weights, days = 0, 0, 0
+    local history = AP.DB().scanEveryListing and AP.ScanPrices.History(dbKey)
     if history then
         for day, sum in pairs(history.s) do
             local weight, scans = DAY_WEIGHTS[today - day], history.n[day]
             if weight and scans and scans > 0 then
-                total = total + weight * sum / scans
-                weights = weights + weight
-                days = days + 1
+                total, weights, days = total + weight * sum / scans, weights + weight, days + 1
             end
         end
+        if days < AP.Trend.MIN_DAYS then total, weights, days = 0, 0, 0 end
     end
-    for _, entry in ipairs(AP.Bridge.PriceHistory(dbKey)) do
-        local day, lowest = tonumber(entry.rawDay), tonumber(entry.minSeen)
-        local weight = day and DAY_WEIGHTS[today - day]
-        if weight and lowest and lowest > 0 and not (history and history.n[day]) then
-            total = total + weight * lowest
-            weights = weights + weight
-            days = days + 1
+    if days == 0 then
+        for _, entry in ipairs(AP.Bridge.PriceHistory(dbKey)) do
+            local day, lowest = tonumber(entry.rawDay), tonumber(entry.minSeen)
+            local weight = day and DAY_WEIGHTS[today - day]
+            if weight and lowest and lowest > 0 then
+                total, weights, days = total + weight * lowest, weights + weight, days + 1
+            end
         end
     end
     if weights == 0 then return nil end
@@ -116,7 +118,8 @@ end
 function AP.Trend.Colorize(pct, mode, days, itemRef)
     if type(pct) ~= "number" then return nil end
 
-    local text = pct == 0 and "0%" or string.format("%+d%%", pct)
+    -- %.0f, since %d raises on a figure past 32 bits, which one listing priced at the gold cap reaches
+    local text = pct == 0 and "0%" or ("%+.0f%%"):format(pct)
     if days and days < AP.Trend.MIN_DAYS then return GRAY_FONT_COLOR:WrapTextInColorCode(text) end
     local db = AP.DB()
     local seller = mode == AP.Trend.UP_GREEN
@@ -126,14 +129,50 @@ function AP.Trend.Colorize(pct, mode, days, itemRef)
     return color:WrapTextInColorCode(text)
 end
 
--- The item's market value, which every percentage in the auction lists measures against: TSM's region sale average
--- where the TSM app has one for the item, with no days; otherwise Auctionator's 14-day average and the days of
--- history behind it. So a player without TSM, and any item TSM has no figure for, rests on Auctionator alone
+-- ===== Simple Market Value =====
+-- The addon's own blend of both sources, a cautious price for selling quickly. TSM's Market Value is a 14-day average,
+-- so it lags a moving market; its geometric mean with the Market Value of TSM's latest scan goes half the way, in
+-- percent, to the latest prices. The lower of that and Auctionator's 14-day average wins, so the figure leans toward
+-- what the cheapest sellers ask, where things sell. Without TSM's figure it is Auctionator's average; with fewer than
+-- MIN_DAYS of Auctionator prices it is TSM's part alone, so a thin history cannot pull it down. On the author's data
+-- (2026-12-06) it ran about 5% under the player's own list prices and closest to the current lowest price
+function AP.Trend.SimpleMarketValue(itemRef)
+    local average, days = AP.Trend.AverageFor(itemRef)
+    local marketValue = AP.TSM.MarketValue(itemRef)
+    if not marketValue then return average, days end
+    local recent = AP.TSM.Recent(itemRef)
+    local value = recent and math.sqrt(marketValue * recent) or marketValue
+    if average and days >= AP.Trend.MIN_DAYS then value = math.min(value, average) end
+    return math.floor(value + 0.5), nil
+end
+
+-- The TSM figures the auction lists can measure against, by the value of Measure Against on the Auction House page:
+-- each with its lookup, whether its data is loaded and its name in the player's words. Auctionator's 14-day average
+-- needs no entry: it is what every choice falls back to. The Simple Market Value falls back by itself
+local TSM_REFERENCES = {
+    market = { value = AP.TSM.MarketValue, loaded = AP.TSM.HasMarketValues, name = "TSM's market value" },
+    sale = { value = AP.TSM.SaleAverage, loaded = AP.TSM.HasSaleRates, name = "TSM's region sale average" },
+    simple = { loaded = AP.TSM.HasMarketValues, name = "the Simple Market Value" },
+}
+
+-- The item's market value, which every percentage in the auction lists measures against: the TSM figure Measure Against
+-- picks, where the TSM app has one for the item, with no days, since TSM scans every day itself; otherwise
+-- Auctionator's 14-day average and the days of history behind it. So a player without TSM, and any item TSM has no
+-- figure for, rests on Auctionator alone
 function AP.Trend.MarketValue(itemRef)
-    local saleAverage = AP.TSM.SaleAverage(itemRef)
-    if saleAverage then return saleAverage, nil end
+    local choice = AP.DB().listReference
+    if choice == "simple" then return AP.Trend.SimpleMarketValue(itemRef) end
+    local reference = TSM_REFERENCES[choice]
+    local value = reference and reference.value(itemRef)
+    if value then return value, nil end
     local average, days = AP.Trend.AverageFor(itemRef)
     return average, days
+end
+
+-- The name of what the lists measure against, for texts such as the Highlight Deals tooltip
+function AP.Trend.ReferenceName()
+    local reference = TSM_REFERENCES[AP.DB().listReference]
+    return reference and reference.loaded() and reference.name or "Auctionator's 14-day average"
 end
 
 -- A price against the item's market value, in the colours of mode. Returns the coloured text, the percentage and
@@ -152,7 +191,8 @@ end
 
 -- Whether a buyer's percentage from AP.Trend.Relative makes a deal, the rows Highlight Deals lights, by the settings
 -- of the item's kind: trusted, and at least the kind's Good Buying Price under the market value. With the TSM app's sale
--- rates loaded, TSM must also see the item sell at least the kind's Minimum TSM Sale Rate, unless the kind ignores it, so an item
+-- rates loaded, TSM must also see the item sell at least the kind's Minimum TSM Sale Rate across the region, the only
+-- sale rate TSM publishes, unless the kind ignores it, so an item
 -- that rarely sells is no deal however cheap. Auctionator alone knows no sale rate, so it asks for none
 function AP.Trend.IsDeal(pct, trusted, itemRef)
     if not trusted then return false end

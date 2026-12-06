@@ -7,6 +7,18 @@ AP.title = C_AddOns.GetAddOnMetadata(addonName, "Title")
 AP.Defaults = {
     -- Full Scan reads each item's lowest price, with no wait between scans; ticked, every listing, once per 15 minutes
     scanEveryListing = false,
+    -- What the auction lists' percentages, the deal glows and the bag glow measure against: TSM's Market Value of the
+    -- player's own Auction House, TSM's region sale average, the Simple Market Value or Auctionator's 14-day average
+    -- (AP.Trend.MarketValue)
+    listReference = "market",
+    -- Each feature in the Auction House, all on by default: the Relative column in Auctionator's lists and in
+    -- Blizzard's, the deal glows, the glow on items worth selling, and the Full Scan and Sale Scan buttons
+    columnAuctionator = true,
+    columnBlizzard = true,
+    highlightDeals = true,
+    bagGlow = true,
+    fullScanButton = true,
+    saleScanButton = true,
     sellThresholdPct = 15,
     -- Buying, per kind, gear and all other items: a deal is 20% under the market value at a TSM sale rate of 60% for
     -- gear, which sells less often, and 80% for the rest. On a full scan of Forever's EU auction house (2026-11-15),
@@ -17,16 +29,27 @@ AP.Defaults = {
     otherDealPct = 20,
     otherSaleRatePct = 80,
     otherIgnoreSaleRate = false,
-    -- Each row the addon adds to item tooltips, all shown by default
+    -- Each row the addon adds to item tooltips. The core rows show by default; the 60-day historical price and the
+    -- units sold per day are extras
     tooltipAverage = true,
     tooltipAverageTrend = true,
-    tooltipSaleAverage = true,
-    tooltipSaleTrend = true,
+    tooltipMarketValue = true,
+    tooltipMarketTrend = true,
+    tooltipHistorical = false,
+    tooltipRegionSale = true,
+    tooltipRegionSaleTrend = true,
     tooltipSaleRate = true,
+    tooltipSoldPerDay = false,
+    tooltipSimple = false,
+    tooltipSimpleTrend = false,
 }
 
--- Up to 2.6.0 a deal's thresholds and sale rates were kept per commodity and item, beside one Deal Threshold for the
--- rest; the per-kind ones and the Highlight Deals switch carry over to the new keys once, and the old keys go
+-- Keys of earlier versions, each with the key that took it over, or false where nothing did. Up to 2.6.0 a deal's
+-- thresholds and sale rates were kept per commodity and item, beside one Deal Threshold for the rest; the per-kind
+-- ones and the Highlight Deals switch carry over to the new keys once, and the old keys go. Up to 2.10.0 the TSM rows
+-- showed the region sale average; their switches carry over to the Market Value rows that took their place, and the
+-- region sale average came back as rows of its own, shown by default, so the brief off switch of its first row goes.
+-- The rest are the first deal settings and Sale Assist's deposit rates, which nothing reads any more
 local RENAMED = {
     greatDealGearPct = "gearDealPct",
     greatDealGearRatePct = "gearSaleRatePct",
@@ -34,6 +57,12 @@ local RENAMED = {
     greatDealCommodityRatePct = "otherSaleRatePct",
     dealThresholdPct = false,
     greatDeals = "highlightDeals",
+    tooltipSaleAverage = "tooltipMarketValue",
+    tooltipSaleTrend = "tooltipMarketTrend",
+    tooltipRegionSaleAverage = false,
+    greatDealThresholdPct = false,
+    greatDealSaleRatePct = false,
+    depositRates = false,
 }
 
 -- The table last seeded, so the defaults are filled once per saved table instead of on every call

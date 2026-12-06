@@ -3,16 +3,28 @@ local _, AP = ...
 -- Rows right under Auctionator's own Vendor and Auction lines on item tooltips, which stay as Auctionator writes them.
 -- A section per source that has figures, its name followed by the age of its data:
 -- Auctionator: the 14-day average of the daily prices, and Auctionator's last minimum buyout against it.
--- TSM, from the TSM desktop app: the region sale average, the same minimum buyout against it, and the region sale rate.
--- Both percentages, Now vs ..., start from Auctionator's latest minimum buyout, the price its Auction line shows, and
--- each label names the figure it measures against. Each row shows only with its figure and while its box on the
--- Tooltip settings page is ticked, and a heading only over a row that shows. Prices are for one item
+-- TSM, from the TSM desktop app: TSM's Market Value of the player's own Auction House and the same minimum buyout
+-- against it; the region sale average, what items actually sell for, and the minimum buyout against that; the region
+-- sale rate; on request also the 60-day historical price and the units sold per day. Combined, on request: the
+-- addon's own Simple Market Value of both and the same minimum buyout against it. The region rows say so in their
+-- labels, since they mix every ruleset and both factions. Every percentage, Now vs ..., starts from Auctionator's
+-- latest minimum buyout, the price its Auction line shows, and each label names the figure it measures against. Each
+-- row shows only with its figure and while its box on the Tooltip settings page is ticked, and a heading only over a
+-- row that shows. Prices are for one item
 
 -- Only the two player-facing tooltips get the block
 local PLAYER_TOOLTIPS = { [GameTooltip] = true, [ItemRefTooltip] = true }
 
 local function money(amount)
     return amount and GetMoneyString(amount, true)
+end
+
+-- Units sold per day: whole units with thousands separators from 10, one decimal from 1, three below, as finely as TSM
+-- records it
+local function units(amount)
+    if not amount then return nil end
+    if amount >= 10 then return BreakUpLargeNumbers(math.floor(amount + 0.5)) end
+    return (amount >= 1 and "%.1f" or "%.3f"):format(amount)
 end
 
 -- How easily an item sells by TSM's sale rate: the lowest whole percent of each colour, best first; red below the last
@@ -73,8 +85,10 @@ end
 local function addBlock(tooltip, itemLink)
     local lastPrice, priceKey = AP.Bridge.AuctionPrice(itemLink)
     local average, days, averageKey = AP.Trend.AverageFor(itemLink)
-    local saleAverage, saleRate = AP.TSM.SaleAverage(itemLink), AP.TSM.SaleRate(itemLink)
-    if not (average or saleAverage or saleRate) then return end
+    local marketValue, historical = AP.TSM.MarketValue(itemLink), AP.TSM.Historical(itemLink)
+    local saleRate, soldPerDay, saleAverage = AP.TSM.SaleRate(itemLink), AP.TSM.SoldPerDay(itemLink), AP.TSM.SaleAverage(itemLink)
+    local tsm = marketValue or historical or saleRate or soldPerDay or saleAverage
+    if not (average or tsm) then return end
 
     local mode = AP.Trend.Mode()
     if average then
@@ -83,12 +97,27 @@ local function addBlock(tooltip, itemLink)
             { "Now vs Average", "tooltipAverageTrend", AP.Trend.Colorize(AP.Trend.Percent(lastPrice, average), mode, days, itemLink) },
         })
     end
-    if saleAverage or saleRate then
+    if tsm then
         local built = AP.TSM.BuiltTime()
         addSection(tooltip, "TSM", built and AP.Age(built), {
-            { "Sale Average", "tooltipSaleAverage", money(saleAverage) },
-            { "Now vs Sale Avg", "tooltipSaleTrend", AP.Trend.Colorize(AP.Trend.Percent(lastPrice, saleAverage), mode, nil, itemLink) },
-            { "Sale Rate", "tooltipSaleRate", share(saleRate) },
+            { "Market Value", "tooltipMarketValue", money(marketValue) },
+            { "Now vs Market Value", "tooltipMarketTrend", AP.Trend.Colorize(AP.Trend.Percent(lastPrice, marketValue), mode, nil, itemLink) },
+            { "60-Day Historical", "tooltipHistorical", money(historical) },
+            { "Region Sale Avg", "tooltipRegionSale", money(saleAverage) },
+            { "Now vs Region Sale Avg", "tooltipRegionSaleTrend", AP.Trend.Colorize(AP.Trend.Percent(lastPrice, saleAverage), mode, nil, itemLink) },
+            { "Region Sale Rate", "tooltipSaleRate", share(saleRate) },
+            { "Region Sold per Day", "tooltipSoldPerDay", units(soldPerDay) },
+        })
+    end
+
+    -- Only with TSM's figure, since without it the Simple Market Value is Auctionator's own average above; worked out
+    -- only while one of its rows is ticked
+    local db = AP.DB()
+    if marketValue and (db.tooltipSimple or db.tooltipSimpleTrend) then
+        local simple = AP.Trend.SimpleMarketValue(itemLink)
+        addSection(tooltip, "Combined", nil, {
+            { "Simple Market Value", "tooltipSimple", money(simple) },
+            { "Now vs Simple Market Value", "tooltipSimpleTrend", AP.Trend.Colorize(AP.Trend.Percent(lastPrice, simple), mode, nil, itemLink) },
         })
     end
 
