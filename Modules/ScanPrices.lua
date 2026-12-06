@@ -1,8 +1,8 @@
-local addonName, AP = ...
+local _, AP = ...
 
 -- While Full Scan Reads Every Listing is ticked, the price of an item in each scan that sees every one of its listings, kept per
--- day for the 14-day average (AP.Trend.AverageFor), which takes Auctionator's lowest buyout of the day on days without
--- one. Two scans see them all: Auctionator's replicate full scan, which reads the whole Auction House, and its searches
+-- day for the 14-day average (AP.Trend.AverageFor), which rests on these days alone once an item has 3 of them and on
+-- Auctionator's lowest buyouts until then. Two scans see them all: Auctionator's replicate full scan, which reads the whole Auction House, and its searches
 -- for one item, from Sale Scan, the Selling tab and the buy screens. Auctionator's incremental scan and the Shopping
 -- tab's lists see only each item's lowest price, so they add none. Unticked, the average rests on the lowest buyouts
 -- alone, so nothing is recorded
@@ -75,50 +75,53 @@ end
 -- n = { [day] = scans that day } }, so a day's price is the mean of its scans, as TSM combines a day's scans. Days are
 -- Auctionator's scan days, kept for the 14 days the average looks back
 local KEEP_DAYS = 14
-local store
 
 -- Auctionator's day index, days since SCAN_DAY_0
 function AP.ScanPrices.Today()
     return math.floor((time() - Auctionator.Constants.SCAN_DAY_0) / 86400)
 end
 
+-- Days past the window and keys left empty go
+local function expire(histories)
+    local oldest = AP.ScanPrices.Today() - KEEP_DAYS
+    for dbKey, history in pairs(histories) do
+        if type(history) ~= "table" or type(history.s) ~= "table" or type(history.n) ~= "table" then
+            histories[dbKey] = nil
+        else
+            for day in pairs(history.s) do
+                if type(day) ~= "number" or day <= oldest then history.s[day], history.n[day] = nil, nil end
+            end
+            if next(history.s) == nil then histories[dbKey] = nil end
+        end
+    end
+end
+
+-- This realm's histories by price-database key; nil before Auctionator has named the realm
+local function store()
+    return AP.Bridge.RealmTable("scanPrices", expire)
+end
+
+-- Tidied at login whether or not the setting is ticked, so prices recorded while it was age out of the saved file
+AP.Bridge.AfterDatabaseOpens(store)
+
 -- The key's days, { s = sums, n = scans }; nil without any
 function AP.ScanPrices.History(dbKey)
-    return store and store[dbKey]
+    local histories = store()
+    return histories and histories[dbKey]
 end
 
 local function add(dbKey, price)
-    if not (store and price) then return end
-    local history = store[dbKey]
+    local histories = price and store()
+    if not histories then return end
+    local history = histories[dbKey]
     if not history then
         history = { s = {}, n = {} }
-        store[dbKey] = history
+        histories[dbKey] = history
     end
     local day = AP.ScanPrices.Today()
     history.s[day] = (history.s[day] or 0) + price
     history.n[day] = (history.n[day] or 0) + 1
 end
-
--- Days past the window and keys left empty go at load
-EventUtil.ContinueOnAddOnLoaded(addonName, function()
-    local db = AP.DB()
-    if type(db.scanPrices) ~= "table" then db.scanPrices = {} end
-    local realm = AP.Bridge.Realm()
-    if type(db.scanPrices[realm]) ~= "table" then db.scanPrices[realm] = {} end
-    store = db.scanPrices[realm]
-
-    local oldest = AP.ScanPrices.Today() - KEEP_DAYS
-    for dbKey, history in pairs(store) do
-        if type(history) ~= "table" or type(history.s) ~= "table" or type(history.n) ~= "table" then
-            store[dbKey] = nil
-        else
-            for day in pairs(history.s) do
-                if type(day) ~= "number" or day <= oldest then history.s[day], history.n[day] = nil, nil end
-            end
-            if next(history.s) == nil then store[dbKey] = nil end
-        end
-    end
-end)
 
 -- ===== Full scan =====
 -- The replicate scan hands every auction to Auctionator's database in one ProcessScan call, grouped by key as

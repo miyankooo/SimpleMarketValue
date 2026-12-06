@@ -1,4 +1,4 @@
-local addonName, AP = ...
+local _, AP = ...
 
 -- Calls into Auctionator's functions, pcalled wherever Auctionator can raise on bad input; frames, mixins and event names are read in place by the modules. Item references are either an item link or an auction item key table
 AP.Bridge = {}
@@ -72,9 +72,43 @@ function AP.Bridge.PriceAge(dbKey)
     return ok and type(days) == "number" and days or nil
 end
 
--- The realm Auctionator files its database under, which the addon's own per-realm tables follow
+-- ===== Realm =====
+-- The key Auctionator files its price database under, which the addon's own per-realm tables follow. On Forever it is
+-- the ruleset and the faction, such as "PvP Alliance" (GetConnectedRealmRoot, Source_ModernAH/Variables/Main.lua), so
+-- each faction's Auction House keeps its own figures. nil until Auctionator opens its database, in its login handler
+-- (InitializeDatabase, Source/Variables/Main.lua)
 function AP.Bridge.Realm()
-    return tostring(Auctionator.State and Auctionator.State.CurrentRealm or GetRealmName())
+    local realm = Auctionator.State and Auctionator.State.CurrentRealm
+    return type(realm) == "string" and realm ~= "" and realm or nil
+end
+
+-- This realm's table in one of the addon's saved per-realm stores, db[name][realm], made at its first use; nil before
+-- Auctionator has named the realm. The first use in a session also tidies the store: expire(entries) drops what has
+-- aged out of every realm's table, and a table left empty goes. Up to 2.10.0 the stores were bound before login under
+-- the client's realm name, which Forever leaves empty, so both factions shared the table under "": it goes too
+local realmTables = {}
+
+function AP.Bridge.RealmTable(name, expire)
+    if realmTables[name] then return realmTables[name] end
+    local realm = AP.Bridge.Realm()
+    if not realm then return nil end
+
+    local db = AP.DB()
+    if type(db[name]) ~= "table" then db[name] = {} end
+    local store = db[name]
+    store[""] = nil
+    for key, entries in pairs(store) do
+        if type(entries) == "table" then expire(entries) end
+        if type(entries) ~= "table" or (key ~= realm and next(entries) == nil) then store[key] = nil end
+    end
+    if type(store[realm]) ~= "table" then store[realm] = {} end
+    realmTables[name] = store[realm]
+    return realmTables[name]
+end
+
+-- Runs fn once Auctionator has opened its database. Its login handler can run after this addon's, so a frame later
+function AP.Bridge.AfterDatabaseOpens(fn)
+    EventUtil.ContinueOnPlayerLogin(function() C_Timer.After(0, fn) end)
 end
 
 -- ===== Price times =====
@@ -83,52 +117,38 @@ end
 -- database, and for the 14 days the average looks back
 local SEEN_KEEP_SECONDS = 14 * 86400
 
--- This realm's price-database key to time(); nil until the saved table has loaded
-local seenTimes
-
-local function noteSeen(_, dbKey)
-    if seenTimes and dbKey ~= nil then seenTimes[dbKey] = time() end
+local function expireSeen(times)
+    local cutoff = time() - SEEN_KEEP_SECONDS
+    for dbKey, seen in pairs(times) do
+        if type(seen) ~= "number" or seen < cutoff then times[dbKey] = nil end
+    end
 end
 
-EventUtil.ContinueOnAddOnLoaded(addonName, function()
-    local db = AP.DB()
-    if type(db.seenTimes) ~= "table" then db.seenTimes = {} end
-    local realm = AP.Bridge.Realm()
-    if type(db.seenTimes[realm]) ~= "table" then db.seenTimes[realm] = {} end
-    seenTimes = db.seenTimes[realm]
+-- This realm's price-database key to time(); nil before Auctionator has named the realm
+local function seenTimes()
+    return AP.Bridge.RealmTable("seenTimes", expireSeen)
+end
 
-    local cutoff = time() - SEEN_KEEP_SECONDS
-    for dbKey, seen in pairs(seenTimes) do
-        if type(seen) ~= "number" or seen < cutoff then seenTimes[dbKey] = nil end
-    end
+-- Tidied at login, so the first tooltip does not pay for it
+AP.Bridge.AfterDatabaseOpens(seenTimes)
+
+-- Auctionator builds its database from this mixin at login, after this file has run, so the database it builds
+-- carries the hook (CreateAndInitFromMixin, Source/Variables/Main.lua). Auctionator's table, not Blizzard's, so no taint
+hooksecurefunc(Auctionator.DatabaseMixin, "SetPrice", function(_, dbKey)
+    local times = seenTimes()
+    if times and dbKey ~= nil then times[dbKey] = time() end
 end)
 
--- Auctionator builds its database at its own ADDON_LOADED, before this file runs, so the instance gets the hook; the
--- mixin covers a database it builds again later, as its database commands do. Auctionator's tables, not Blizzard's,
--- so no taint
-if Auctionator.DatabaseMixin and Auctionator.DatabaseMixin.SetPrice then
-    hooksecurefunc(Auctionator.DatabaseMixin, "SetPrice", noteSeen)
-end
-if Auctionator.Database and Auctionator.Database.SetPrice then
-    hooksecurefunc(Auctionator.Database, "SetPrice", noteSeen)
-end
-
 -- Calls fn(itemIndexes) after every ProcessScan, Auctionator's write of one scan to its database: price-database key
--- to a list of { price = unit price, available = units } (Source/Database/Mixin.lua). The instance and the mixin, as
--- for SetPrice above; Auctionator's tables, not Blizzard's, so no taint
+-- to a list of { price = unit price, available = units } (Source/Database/Mixin.lua). On the mixin, as for SetPrice
 function AP.Bridge.AfterProcessScan(fn)
-    local function hook(_, itemIndexes) fn(itemIndexes) end
-    if Auctionator.DatabaseMixin and Auctionator.DatabaseMixin.ProcessScan then
-        hooksecurefunc(Auctionator.DatabaseMixin, "ProcessScan", hook)
-    end
-    if Auctionator.Database and Auctionator.Database.ProcessScan then
-        hooksecurefunc(Auctionator.Database, "ProcessScan", hook)
-    end
+    hooksecurefunc(Auctionator.DatabaseMixin, "ProcessScan", function(_, itemIndexes) fn(itemIndexes) end)
 end
 
 -- When a key last got a price on this realm, as time(); nil when the addon never saw it
 function AP.Bridge.SeenTime(dbKey)
-    return seenTimes and seenTimes[dbKey]
+    local times = seenTimes()
+    return times and times[dbKey]
 end
 
 -- Record a live minimum price under every key of the item, the way Auctionator's own sell search does
