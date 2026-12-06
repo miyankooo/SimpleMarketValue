@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.10.0](https://github.com/miyankooo/SimpleMarketValue/compare/v2.9.0...v2.10.0) (2026-12-06)
+
+
+### Features
+
+* a Tooltip page in the settings shows or hides each of the five lines the addon adds to item tooltips, so TSM lines TradeSkillMaster's own tooltip already shows can go ([67d71a5](https://github.com/miyankooo/SimpleMarketValue/commit/67d71a58df713263c6267346b8794fbcd346eb90))
+
 ## [2.9.0](https://github.com/miyankooo/SimpleMarketValue/compare/v2.8.0...v2.9.0) (2026-11-24)
 
 
