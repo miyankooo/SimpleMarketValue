@@ -28,6 +28,7 @@ Use your Auctionator and TSM price data without shopping in their Auction House 
 
 - **Auctionator:** price age, 14-Day Average, Now vs Average
 - **TSM (optional):** region Sale Average, Now vs Sale Avg, Sale Rate
+- Hide any line on the Tooltip settings page, such as the TSM lines TradeSkillMaster's own tooltip already shows
 
 ### Highlight Deals
 
@@ -68,6 +69,7 @@ Type `/smv` or pick Simple Market Value in the addon menu.
 - Good Selling Price
 - Minimum TSM Sale Rate, or ignore it
 - Full Scan Reads Every Listing
+- Tooltip page: show or hide each tooltip line
 
 ## Requirements
 
