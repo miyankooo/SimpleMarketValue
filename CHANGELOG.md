@@ -1,5 +1,13 @@
 # Changelog
 
+## [2.11.1](https://github.com/miyankooo/SimpleMarketValue/compare/v2.11.0...v2.11.1) (2026-12-09)
+
+
+### Bug Fixes
+
+* a click on the Relative header in Blizzard's lists no longer sorts them by Name, and hovering it says what the column measures against and that Auctionator's lists sort by it ([575b1c6](https://github.com/miyankooo/SimpleMarketValue/commit/575b1c6191e3c323652ea623994d2d47beff6ae5))
+* the source headings in item tooltips show in gold, the colour of Auctionator's Vendor and Auction labels above them ([b10b97a](https://github.com/miyankooo/SimpleMarketValue/commit/b10b97af222975c174d126c30e122aea2160365e))
+
 ## [2.11.0](https://github.com/miyankooo/SimpleMarketValue/compare/v2.10.0...v2.11.0) (2026-12-06)
 
 
