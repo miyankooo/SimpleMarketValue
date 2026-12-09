@@ -57,7 +57,7 @@ end
 local function textFor(row, list)
     local text = texts[row]
     if not text then
-        text = AP.CreateText(row, GameFontHighlight, "OVERLAY")
+        text = AP.CreateText(row, nil, "OVERLAY")
         text:SetJustifyH(list.point)
         texts[row] = text
     end
@@ -77,7 +77,19 @@ local function dealGlowFor(row)
     return glow
 end
 
--- The header sits over the column in the list's own header row, at the column's offset from that row
+-- The header's tooltip: what the percentage measures against, its colours, and where it sorts
+local function fillHeaderTooltip(tooltip)
+    GameTooltip_SetTitle(tooltip, AP.Trend.HEADER)
+    GameTooltip_AddNormalLine(tooltip, ("Each price against %s, in percent. Green marks a good price for this list, "
+        .. "red a poor one, and grey rests on under %d days of Auctionator prices."):format(AP.Trend.ReferenceName(),
+        AP.Trend.MIN_DAYS))
+    GameTooltip_AddNormalLine(tooltip, "Blizzard's lists sort only by their own columns. Auctionator's Shopping tab "
+        .. "sorts by this one. Type /smv and pick Measure Against on the Auction House page to change what it measures "
+        .. "against.")
+end
+
+-- The header sits over the column in the list's own header row, at the column's offset from that row. It is a frame of
+-- the addon's own above Blizzard's header buttons, so a click on it sorts nothing and a hover explains the column
 local function placeHeader(list, frame, anchor)
     local container = frame.HeaderContainer
     local edge = list.to == "LEFT" and anchor:GetLeft() or anchor:GetRight()
@@ -88,12 +100,22 @@ local function placeHeader(list, frame, anchor)
     if list.headerX == x then return end
     list.headerX = x
 
-    if not list.headerText then
-        list.headerText = AP.CreateText(container, GameFontHighlight, "OVERLAY")
-        list.headerText:SetText(AP.Trend.HEADER)
+    if not list.headerFrame then
+        local header = CreateFrame("Frame", nil, container)
+        -- Blizzard's header buttons are children of the container, a level above it
+        header:SetFrameLevel(container:GetFrameLevel() + 2)
+        header:EnableMouse(true)
+        AP.AttachTooltip(header, fillHeaderTooltip)
+        local text = AP.CreateText(header, nil, "OVERLAY")
+        text:SetText(AP.Trend.HEADER)
+        text:SetAllPoints()
+        text:SetJustifyH(list.point)
+        header:SetWidth(math.ceil(text:GetUnboundedStringWidth()))
+        list.headerFrame = header
     end
-    list.headerText:ClearAllPoints()
-    list.headerText:SetPoint(list.point, container, "LEFT", x, 0)
+    list.headerFrame:ClearAllPoints()
+    list.headerFrame:SetHeight(container:GetHeight())
+    list.headerFrame:SetPoint(list.point, container, "LEFT", x, 0)
 end
 
 -- Rows keep the same result table until Blizzard hands them another, so a row is only worked out again on a change of
@@ -142,7 +164,7 @@ local function paint()
             list.sample = nil
             frame.ScrollBox:ForEachFrame(list.paint)
             if list.header and list.sample then placeHeader(list, frame, list.sample) end
-            if list.headerText then list.headerText:SetShown(passColumn) end
+            if list.headerFrame then list.headerFrame:SetShown(passColumn) end
         end
     end
 end
