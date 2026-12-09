@@ -59,10 +59,11 @@ local function auctionatorAge(dbKey)
     return nil
 end
 
--- A source's sub-heading in white, the age of its data after it in grey brackets: "Auctionator (13m)"
+-- A source's sub-heading in gold, the colour of Auctionator's Vendor and Auction labels above it, the age of its data
+-- after it in grey brackets: "Auctionator (13m)"
 local function addHeading(tooltip, title, dataAge)
     if dataAge then title = title .. " " .. GRAY_FONT_COLOR:WrapTextInColorCode("(" .. dataAge .. ")") end
-    GameTooltip_AddHighlightLine(tooltip, title)
+    GameTooltip_AddNormalLine(tooltip, title)
 end
 
 -- Rows sit one grid step in from their sub-heading, through the helpers' own leftOffset (SharedTooltipTemplates.lua)
