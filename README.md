@@ -22,7 +22,7 @@ Use your Auctionator and TSM price data without shopping in their Auction House 
 - In Blizzard's auction lists and Auctionator's Shopping and Selling tabs
 - Green is a good price, yellow fair, red poor
 - Gray rests on fewer than 3 days of prices
-- Sort by it to find the cheapest listings
+- Sort by it in Auctionator's lists to find the cheapest listings
 
 ### Tooltips
 
